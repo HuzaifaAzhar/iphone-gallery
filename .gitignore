@@ -1,0 +1,9 @@
+node_modules/
+dist/
+release/
+.vscode/
+
+# Your own setup, made from docker-compose.example.yml
+/docker-compose.yml
+/data/
+/shared/
