@@ -1,0 +1,72 @@
+{
+  "name": "ios-backup-gallery-viewer",
+  "productName": "iPhone Gallery",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browse an iPhone photo library backup (DCIM + PhotoData) on Windows or in a browser, without changing it.",
+  "author": "IOS Backup Gallery Viewer contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/HuzaifaAzhar/iphone-gallery",
+  "main": "dist/main/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "dist": "npm run build && electron-builder --win"
+  },
+  "build": {
+    "appId": "local.iphone-gallery",
+    "directories": {
+      "output": "release",
+      "buildResources": "resources"
+    },
+    "files": [
+      "dist/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sharp/**",
+      "**/node_modules/@img/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "resources/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "libheif-js": "^1.23.7",
+    "sharp": "^0.35.6",
+    "texture2ddecoder-wasm": "^1.2.6"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@types/geojson": "^7946.0.16",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/supercluster": "^7.1.3",
+    "@types/topojson-client": "^3.1.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "supercluster": "^9.1.0",
+    "topojson-client": "^3.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "world-atlas": "^2.0.2",
+    "zustand": "^5.1.1"
+  }
+}
