@@ -272,3 +272,140 @@ async function build(d: DatabaseSync, root: string): Promise<Loaded> {
   };
 }
 
+// ---------------------------------------------------------------- search
+
+/** Apple's on-device search index. Category numbers were identified by comparing counts with Photos.sqlite. */
+const KINDS: Record<number, string> = {
+  1: 'Place', 2: 'Street', 3: 'Area', 5: 'City', 6: 'Area', 7: 'Region', 10: 'State', 12: 'Country',
+  1005: 'Nature', 1103: 'Holiday', 1104: 'Season', 1203: 'Text in photo', 1500: 'Scene', 1600: 'Event', 1700: 'Business', 1701: 'Business type',
+  2300: 'Camera', 2500: 'Sound', 2600: 'Action',
+};
+const SYNONYMS: Record<number, number> = { 1006: 1005, 1501: 1500, 1601: 1600, 2601: 2600 };
+const TYPE_WORDS: Record<MediaType, string> = {
+  video: 'Videos', selfie: 'Selfies', live: 'Live Photos', portrait: 'Portraits', panorama: 'Panoramas', timelapse: 'Time-lapse', slomo: 'Slo-mo',
+  cinematic: 'Cinematic', screenshot: 'Screenshots', recording: 'Screen recordings', animated: 'Animated', raw: 'RAW',
+};
+const PRIORITY = ['Person', 'Pet', 'City', 'Country', 'Album', 'Year', 'Month', 'Type', 'App', 'Scene', 'Event', 'Holiday', 'Business', 'State', 'Region', 'Place', 'Area', 'Street', 'Season', 'Nature', 'Action', 'Sound', 'Camera', 'Text in photo'];
+
+export const normalize = (s: string) =>
+  s.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+interface Group { label: string; kind: string; norm: string; members: Int32Array; }
+class SearchIndex {
+  groups: Group[] = [];
+  private visible: Uint8Array;
+  constructor(private assets: Asset[]) { this.visible = Uint8Array.from(assets, (a) => (a.hidden || a.trashed ? 0 : 1)); }
+
+  add(kind: string, label: string, members: Int32Array, synonyms = '') {
+    if (members.length) this.groups.push({ kind, label, norm: ` ${normalize(label)} ${synonyms}`, members });
+  }
+
+  private matches(token: string) {
+    // A single letter would match half the library, so it has to be a whole word.
+    const needle = token.length > 1 ? ` ${token}` : ` ${token} `;
+    const out: number[] = [];
+    for (let i = 0; i < this.groups.length; i++) if (this.groups[i].norm.includes(needle)) out.push(i);
+    return out;
+  }
+
+  query({ text, chips }: SearchQuery): SearchResult {
+    const tokens = normalize(text).split(' ').filter(Boolean).slice(0, 8);
+    if (!tokens.length && !chips.length) return { ids: [], suggestions: [] };
+    let hit = this.visible;
+    const and = (groups: number[]) => {
+      const next = new Uint8Array(this.assets.length);
+      for (const g of groups) for (const i of this.groups[g]?.members ?? []) next[i] = hit[i];
+      hit = next;
+    };
+    for (const c of chips) and([c]);
+    const base = hit;
+    for (const t of tokens) and(this.matches(t));
+    const ids: number[] = [];
+    for (let i = 0; i < hit.length; i++) if (hit[i]) ids.push(this.assets[i].id);
+
+    const suggestions: SearchHit[] = [];
+    if (tokens.length) {
+      const phrase = ` ${tokens.join(' ')}`, taken = new Set<string>();
+      for (let gid = 0; gid < this.groups.length; gid++) {
+        const g = this.groups[gid];
+        if (g.kind === 'File' || chips.includes(gid) || !g.norm.includes(phrase)) continue;
+        let count = 0;
+        for (const i of g.members) count += base[i];
+        const key = `${g.kind}|${g.label.toLowerCase()}`;
+        if (!count || taken.has(key)) continue;
+        taken.add(key);
+        suggestions.push({ gid, label: g.label, kind: g.kind, count });
+      }
+      const starts = (h: SearchHit) => Number(normalize(h.label).startsWith(tokens.join(' ')));
+      suggestions.sort((a, b) => starts(b) - starts(a) || PRIORITY.indexOf(a.kind) - PRIORITY.indexOf(b.kind) || b.count - a.count);
+    }
+    return { ids, suggestions: suggestions.slice(0, 10) };
+  }
+}
+
+/** Splits a UUID into the two little-endian 64 bit halves the search index stores. */
+export function uuidHalves(uuid: string): [bigint, bigint] {
+  const b = Buffer.from(uuid.replaceAll('-', ''), 'hex');
+  return [b.readBigInt64LE(0), b.readBigInt64LE(8)];
+}
+
+let psi: DatabaseSync | null = null;
+async function buildIndex(cacheDir: string, personNames: Record<string, string>): Promise<SearchIndex> {
+  const { assets, people, albums } = loaded!.manifest;
+  const ix = new SearchIndex(assets);
+  const pos = new Map(assets.map((a, i) => [a.id, i]));
+  const own = new Map<string, { kind: string; label: string; members: number[]; extra: string }>();
+  const put = (kind: string, label: string | null, i: number, extra = '') => {
+    if (!label) return;
+    const key = `${kind}|${label}`;
+    (own.get(key) ?? own.set(key, { kind, label, members: [], extra }).get(key)!).members.push(i);
+  };
+  assets.forEach((a, i) => {
+    const d = new Date(a.t);
+    put('Year', String(d.getUTCFullYear()), i);
+    put('Month', MONTH.format(a.t), i);
+    put('City', a.city, i);
+    put('Country', a.country, i);
+    put('App', a.app, i);
+    for (const t of a.types) put('Type', TYPE_WORDS[t], i);
+    if (!a.video) put('Type', 'Photos', i);
+    if (a.fav) put('Type', 'Favorites', i, 'favourites ');
+    put('File', a.name, i, `${a.path.split('/').pop()!.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `);
+  });
+  for (const g of own.values()) ix.add(g.kind, g.label, Int32Array.from(g.members), g.extra);
+  for (const p of people) {
+    const name = personNames[p.uuid] ?? p.name;
+    if (name) ix.add(p.pet ? 'Pet' : 'Person', name, Int32Array.from(p.assets, (id) => pos.get(id)!));
+  }
+  for (const a of albums) ix.add('Album', a.title, Int32Array.from(a.assets, (id) => pos.get(id)!));
+
+  const file = path.join(media, 'PhotoData/Caches/search/psi.sqlite');
+  if (fs.existsSync(file)) {
+    try {
+      psi ??= await openReadOnly(file, cacheDir);
+      const byUuid = new Map(assets.map((a, i) => [uuidHalves(a.uuid).join(), i]));
+      const local = new Map<number, number>();
+      const st = psi.prepare('SELECT rowid id, uuid_0 a, uuid_1 b FROM assets');
+      st.setReadBigInts(true);
+      for (const r of st.all() as Row[]) { const i = byUuid.get(`${r.a},${r.b}`); if (i !== undefined) local.set(Number(r.id), i); }
+      const members = new Map<number, number[]>();
+      for (const r of psi.prepare('SELECT groupid g, assetid a FROM ga').iterate() as Iterable<Row>) {
+        const i = local.get(r.a);
+        if (i !== undefined) (members.get(r.g) ?? members.set(r.g, []).get(r.g)!).push(i);
+      }
+      const groups = psi.prepare('SELECT rowid id, category c, owning_groupid o, content_string s FROM groups').all() as Row[];
+      const extra = new Map<number, string>();
+      for (const g of groups) if (SYNONYMS[g.c]) extra.set(g.o, `${extra.get(g.o) ?? ''}${normalize(g.s ?? '')} `);
+      const have = new Set(ix.groups.filter((g) => g.kind === 'City' || g.kind === 'Country').map((g) => `${g.kind}|${g.label}`));
+      for (const g of groups) {
+        const kind = KINDS[g.c], label = String(g.s ?? '').replace(/\0/g, '').trim();
+        if (!kind || !label || have.has(`${kind}|${label}`)) continue;
+        ix.add(kind, label, Int32Array.from(members.get(g.id) ?? []), extra.get(g.id));
+      }
+    } catch (e) {
+      console.error('Search index could not be read:', e);
+    }
+  }
+  return ix;
+}
+
