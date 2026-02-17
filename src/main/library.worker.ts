@@ -409,3 +409,102 @@ async function buildIndex(cacheDir: string, personNames: Record<string, string>)
   return ix;
 }
 
+// ---------------------------------------------------------------- methods
+
+let cache = '';
+let nameOverrides: Record<string, string> = {};
+let indexing: Promise<SearchIndex> | null = null;
+const getIndex = async () => (index ??= await (indexing ??= buildIndex(cache, nameOverrides)));
+
+serve({
+  async open(root: string, cacheDir: string, personNames: Record<string, string>, rescan: boolean) {
+    media = root; cache = cacheDir; nameOverrides = personNames;
+    index = null; indexing = null;
+    db?.close(); psi?.close(); db = null; psi = null;
+    await fsp.mkdir(cacheDir, { recursive: true });
+    const file = path.join(root, 'PhotoData/Photos.sqlite');
+    const st = await fsp.stat(file);
+    const sig = `${CACHE_VERSION}:${root}:${st.size}:${Math.round(st.mtimeMs)}`;
+    const cached = path.join(cacheDir, 'library.json');
+    loaded = null;
+    if (!rescan) {
+      try {
+        step('Opening library');
+        const j = JSON.parse(await fsp.readFile(cached, 'utf8'));
+        if (j.sig === sig) loaded = j.loaded;
+      } catch { /* no usable cache: build it */ }
+    }
+    db = await openReadOnly(file, cacheDir);
+    if (!loaded) {
+      loaded = await build(db, root);
+      await fsp.writeFile(cached + '.tmp', JSON.stringify({ sig, loaded }));
+      await fsp.rename(cached + '.tmp', cached);
+    }
+    byId = new Map(loaded.manifest.assets.map((a) => [a.id, a]));
+    return loaded;
+  },
+
+  async search(q: SearchQuery) { return (await getIndex()).query(q); },
+  async warm() { await getIndex(); },
+  setNames(n: Record<string, string>) { nameOverrides = n; index = null; indexing = null; },
+
+  async details(id: number): Promise<Details> {
+    const a = byId.get(id);
+    if (!a || !db || !loaded) throw new Error('Unknown photo');
+    const e = (db.prepare('SELECT * FROM ZEXTENDEDATTRIBUTES WHERE ZASSET = ?').get(id) ?? {}) as Row;
+    const x = (db.prepare('SELECT * FROM ZADDITIONALASSETATTRIBUTES WHERE ZASSET = ?').get(id) ?? {}) as Row;
+    const cap = db.prepare('SELECT ZLONGDESCRIPTION s FROM ZASSETDESCRIPTION WHERE ZASSETATTRIBUTES = ?').get(x.Z_PK ?? -1) as Row | undefined;
+    const kw = joinTable(db, /^Z_\d+KEYWORDS$/, /ASSETATTRIBUTES$/, /^Z_\d+KEYWORDS$/);
+    const keywords = kw ? (db.prepare(`SELECT k.ZTITLE s FROM ${kw.table} j JOIN ZKEYWORD k ON k.Z_PK = j.${kw.b} WHERE j.${kw.a} = ?`).all(x.Z_PK ?? -1) as Row[]).map((r) => r.s) : [];
+    const scenes: string[] = [], text: string[] = [];
+    if (psi) {
+      const [u0, u1] = uuidHalves(a.uuid);
+      const own = psi.prepare(`SELECT g.category c, g.content_string s FROM ga JOIN groups g ON g.rowid = ga.groupid
+        WHERE ga.assetid = (SELECT rowid FROM assets WHERE uuid_0 = ? AND uuid_1 = ?) AND g.category IN (1203, 1500) ORDER BY g.rowid`).all(u0, u1) as Row[];
+      for (const r of own) (r.c === 1500 ? scenes : text).push(String(r.s).replace(/\0/g, ''));
+    }
+    const st = await fsp.stat(path.join(media, a.path)).catch(() => null);
+    const m = loaded.manifest;
+    return {
+      file: path.normalize(path.join(media, a.path)),
+      editedFile: loaded.files.edited[id] ? path.normalize(path.join(media, loaded.files.edited[id])) : null,
+      size: st?.size ?? a.size, caption: cap?.s || null,
+      address: x.ZREVERSELOCATIONDATA ? readPlace(x.ZREVERSELOCATIONDATA)?.address ?? null : null,
+      camera: e.ZCAMERAMODEL ? (String(e.ZCAMERAMODEL).startsWith(e.ZCAMERAMAKE) || e.ZCAMERAMAKE === 'Apple' ? e.ZCAMERAMODEL : [e.ZCAMERAMAKE, e.ZCAMERAMODEL].filter(Boolean).join(' ')) : null,
+      lens: e.ZLENSMODEL ?? null, aperture: e.ZAPERTURE || null, shutter: e.ZSHUTTERSPEED || null, iso: e.ZISO || null,
+      focal: e.ZFOCALLENGTH || null, focal35: e.ZFOCALLENGTHIN35MM || null, flash: e.ZFLASHFIRED == null ? null : e.ZFLASHFIRED === 1,
+      fps: e.ZFPS || null, codec: e.ZCODEC ?? null, bitrate: e.ZBITRATE || null,
+      people: m.people.filter((p) => p.assets.includes(id)).map((p) => p.id),
+      albums: m.albums.filter((p) => p.assets.includes(id)).map((p) => p.id),
+      keywords, scenes, text,
+    };
+  },
+
+  /** Same size and same bytes at the start and end: a full read of every candidate is not worth it on a hard disk. */
+  async duplicates(): Promise<number[][]> {
+    const bySize = new Map<string, Asset[]>();
+    for (const a of loaded!.manifest.assets) {
+      if (a.hidden || a.trashed || a.missing || !a.size) continue;
+      const k = `${a.size}`;
+      (bySize.get(k) ?? bySize.set(k, []).get(k)!).push(a);
+    }
+    const candidates = [...bySize.values()].filter((g) => g.length > 1).flat();
+    const groups = new Map<string, number[]>();
+    let n = 0;
+    await each(candidates, async (a) => {
+      try {
+        const fh = await fsp.open(path.join(media, a.path), 'r');
+        try {
+          const { size } = await fh.stat();
+          const buf = Buffer.alloc(Math.min(size, 65536) * 2);
+          await fh.read(buf, 0, buf.length / 2, 0);
+          await fh.read(buf, buf.length / 2, buf.length / 2, Math.max(0, size - buf.length / 2));
+          const k = `${size}:${createHash('sha1').update(buf).digest('hex')}`;
+          (groups.get(k) ?? groups.set(k, []).get(k)!).push(a.id);
+        } finally { await fh.close(); }
+      } catch { /* unreadable file: not a duplicate we can prove */ }
+      if (++n % 50 === 0) step('Comparing files', n, candidates.length);
+    }, 6);
+    return [...groups.values()].filter((g) => g.length > 1).sort((a, b) => b.length - a.length);
+  },
+});
