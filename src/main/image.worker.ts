@@ -22,3 +22,21 @@ export function sniff(b: Buffer): Kind {
   return 'unknown';
 }
 
+/** libheif hands back untagged pixels; without the profile, Display P3 photos would look washed out. */
+export function attachIcc(jpeg: Buffer, icc?: Buffer | null): Buffer {
+  if (!icc?.length) return jpeg;
+  const MAX = 65519, parts: Buffer[] = [], count = Math.ceil(icc.length / MAX);
+  for (let i = 0; i < count; i++) {
+    const body = icc.subarray(i * MAX, (i + 1) * MAX);
+    const head = Buffer.alloc(18);
+    head.writeUInt16BE(0xffe2, 0);
+    head.writeUInt16BE(body.length + 16, 2);
+    head.write('ICC_PROFILE\0', 4, 'latin1');
+    head[16] = i + 1;
+    head[17] = count;
+    parts.push(head, body);
+  }
+  const at = jpeg[2] === 0xff && jpeg[3] === 0xe0 ? 4 + jpeg.readUInt16BE(4) : 2;
+  return Buffer.concat([jpeg.subarray(0, at), ...parts, jpeg.subarray(at)]);
+}
+
