@@ -72,3 +72,38 @@ async function decodeHeic(file: Buffer, small: boolean): Promise<Pixels> {
   }
 }
 
+/** DNG files carry a full-size JPEG preview; use that rather than developing the raw data. */
+export function dngPreview(b: Buffer): { jpeg: Buffer; orientation: number } | null {
+  const le = b[0] === 0x49;
+  const u16 = (o: number) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o));
+  const u32 = (o: number) => (le ? b.readUInt32LE(o) : b.readUInt32BE(o));
+  const queue = [u32(4)], seen = new Set<number>();
+  let best: Buffer | null = null, bestWidth = 0, orientation = 1;
+  while (queue.length) {
+    const ifd = queue.shift()!;
+    if (!ifd || seen.has(ifd) || ifd + 2 > b.length) continue;
+    seen.add(ifd);
+    const n = u16(ifd), tag: Record<number, number> = {};
+    for (let i = 0; i < n; i++) {
+      const o = ifd + 2 + i * 12, id = u16(o), type = u16(o + 2), count = u32(o + 4);
+      if (id === 330) { for (let k = 0; k < count; k++) queue.push(count === 1 ? u32(o + 8) : u32(u32(o + 8) + k * 4)); continue; }
+      if (count === 1) tag[id] = type === 3 ? u16(o + 8) : u32(o + 8);
+    }
+    if (seen.size === 1 && tag[274]) orientation = tag[274];
+    if (tag[273] && tag[279] && b[tag[273]] === 0xff && b[tag[273] + 1] === 0xd8 && (tag[256] ?? 0) > bestWidth) {
+      bestWidth = tag[256];
+      best = b.subarray(tag[273], tag[273] + tag[279]);
+    }
+    queue.push(u32(ifd + 2 + n * 12));
+  }
+  return best && { jpeg: best, orientation };
+}
+
+function isDng(b: Buffer): boolean {
+  const le = b[0] === 0x49, u16 = (o: number) => (le ? b.readUInt16LE(o) : b.readUInt16BE(o)), ifd = le ? b.readUInt32LE(4) : b.readUInt32BE(4);
+  for (let i = 0, n = u16(ifd); i < n; i++) if (u16(ifd + 2 + i * 12) === 50706) return true;
+  return false;
+}
+
+const ORIENT: Record<number, [number, boolean]> = { 2: [0, true], 3: [180, false], 4: [180, true], 5: [270, true], 6: [90, false], 7: [90, true], 8: [270, false] };
+
