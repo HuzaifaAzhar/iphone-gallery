@@ -107,3 +107,59 @@ function isDng(b: Buffer): boolean {
 
 const ORIENT: Record<number, [number, boolean]> = { 2: [0, true], 3: [180, false], 4: [180, true], 5: [270, true], 6: [90, false], 7: [90, true], 8: [270, false] };
 
+/** Pixels from any supported photo, upright. Returns the profile to attach when sharp could not apply it. */
+async function pipeline(file: Buffer, small: boolean): Promise<{ img: Sharp; w: number; h: number; icc: Buffer | null }> {
+  const kind = sniff(file);
+  if (kind === 'heic') {
+    const p = await decodeHeic(file, small);
+    return { img: sharp(p.data, { raw: { width: p.w, height: p.h, channels: 4 } }).removeAlpha(), w: p.w, h: p.h, icc: p.icc };
+  }
+  // DNG is a kind of TIFF, marked by a version tag. A plain TIFF goes to sharp below unless sharp can't read it.
+  const preview = kind === 'tiff' && (isDng(file) || !(await sharp(file).metadata().catch(() => null))) ? dngPreview(file) : null;
+  if (preview) {
+    const m = await sharp(preview.jpeg).metadata();
+    const [angle, flop] = ORIENT[preview.orientation] ?? [0, false];
+    let img = sharp(preview.jpeg);
+    if (angle) img = img.rotate(angle);
+    if (flop) img = img.flop();
+    const swap = angle % 180 !== 0;
+    return { img, w: swap ? m.height! : m.width!, h: swap ? m.width! : m.height!, icc: null };
+  }
+  const m = await sharp(file).metadata();
+  return { img: sharp(file, { failOn: 'none' }).autoOrient(), w: m.autoOrient.width, h: m.autoOrient.height, icc: null };
+}
+
+async function thumb(src: string | Uint8Array, size: number): Promise<Uint8Array> {
+  const file = typeof src === 'string' ? await readFile(src) : Buffer.from(src);
+  const { img, icc } = await pipeline(file, size <= 256);
+  const jpeg = await img.resize({ width: size, height: size, fit: 'outside', withoutEnlargement: true })
+    .flatten({ background: '#808080' }).jpeg({ quality: 80 }).toBuffer();
+  return attachIcc(jpeg, icc);
+}
+
+/** Full-size JPEG for formats Chromium cannot show itself. */
+async function full(src: string, quality = 92): Promise<Uint8Array> {
+  const { img, icc } = await pipeline(await readFile(src), false);
+  return attachIcc(await img.flatten({ background: '#ffffff' }).jpeg({ quality, chromaSubsampling: '4:4:4' }).toBuffer(), icc);
+}
+
+/** Square crop around a face. Vision measures y from the bottom edge. */
+async function face(src: string, cx: number, cy: number, size: number): Promise<Uint8Array> {
+  const { img, w, h, icc } = await pipeline(await readFile(src), false);
+  const upright = await img.raw().toBuffer({ resolveWithObject: true });
+  const side = Math.round(Math.min(Math.max(size * Math.max(w, h) * 1.7, 64), w, h));
+  const left = Math.round(Math.min(Math.max(cx * w - side / 2, 0), w - side));
+  const top = Math.round(Math.min(Math.max((1 - cy) * h - side / 2, 0), h - side));
+  const jpeg = await sharp(upright.data, { raw: { width: upright.info.width, height: upright.info.height, channels: upright.info.channels } })
+    .extract({ left, top, width: side, height: side }).resize(240, 240).flatten().jpeg({ quality: 84 }).toBuffer();
+  return attachIcc(jpeg, icc);
+}
+
+/** PNG for the clipboard, in sRGB because pasting apps rarely honour an embedded profile. */
+async function png(src: string): Promise<Uint8Array> {
+  return sharp(await full(src, 95)).png({ compressionLevel: 2 }).toBuffer();
+}
+
+async function kind(src: string): Promise<Kind> { return sniff(await readFile(src)); }
+
+serve({ thumb, full, face, png, kind });
