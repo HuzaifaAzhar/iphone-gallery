@@ -96,3 +96,27 @@ export async function refresh() {
 export const pickLibrary = () => adopt(() => api.pick());
 export const rescan = () => adopt(() => api.open(get().manifest?.root, true));
 
+// ---- navigation
+
+export function go(route: Route) {
+  const s = get();
+  if (routeKey(route) === routeKey(s.route)) return set({ sheet: false });
+  set({ route, back: [...s.back, s.route].slice(-40), selected: new Set(), menu: null, sheet: false });
+  if (s.route.v === 'hidden') void relock();
+}
+export function goBack() {
+  const { back, route } = get();
+  if (!back.length) return;
+  set({ route: back[back.length - 1], back: back.slice(0, -1), selected: new Set() });
+  if (route.v === 'hidden') void relock();
+}
+async function relock() { set({ hidden: null }); await api.lockHidden(); }
+export async function unlock(code: string | null) {
+  const list = await api.unlockHidden(code);
+  if (!list) return false;
+  const byId = new Map(get().byId);
+  for (const a of list) byId.set(a.id, a);
+  set({ hidden: list, byId });
+  return true;
+}
+
