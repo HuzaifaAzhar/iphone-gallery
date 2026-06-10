@@ -120,3 +120,45 @@ export async function unlock(code: string | null) {
   return true;
 }
 
+// ---- changes kept in the app, never in the backup
+
+export const patchSettings = async (p: Partial<Settings>) => { set({ settings: { ...get().settings, ...p } }); set({ settings: await api.setSettings(p) }); };
+export const isFav = (o: Overlay, a: Asset) => o.favorites[a.uuid] ?? a.fav;
+const uuids = (ids: number[]) => ids.map((id) => get().byId.get(id)?.uuid).filter((u): u is string => !!u);
+
+export async function favorite(ids: number[], on?: boolean) {
+  const { byId, overlay } = get();
+  const next = on ?? !ids.every((id) => isFav(overlay, byId.get(id)!));
+  try { set({ overlay: await api.setFavorite(uuids(ids), next) }); } catch (e) { toast(message(e), { bad: true }); }
+}
+export async function addToAlbum(ids: number[], album: string | { title: string }) {
+  const { overlay } = get();
+  const add = uuids(ids);
+  let albums = overlay.albums, title: string;
+  if (typeof album === 'string') {
+    title = albums.find((a) => a.id === album)!.title;
+    albums = albums.map((a) => (a.id === album ? { ...a, assets: [...new Set([...a.assets, ...add])] } : a));
+  } else {
+    title = album.title;
+    albums = [...albums, { id: crypto.randomUUID(), title, assets: add }];
+  }
+  await saveAlbums(albums);
+  toast(ids.length ? `Added ${count(ids.length, 'item')} to ${title}` : `Created ${title}`);
+}
+export async function saveAlbums(albums: Overlay['albums']) {
+  try { set({ overlay: await api.saveAlbums(albums) }); } catch (e) { toast(message(e), { bad: true }); }
+}
+export async function removeFromAlbum(id: string, ids: number[]) {
+  const drop = new Set(uuids(ids)), before = get().overlay.albums;
+  await saveAlbums(before.map((a) => (a.id === id ? { ...a, assets: a.assets.filter((u) => !drop.has(u)) } : a)));
+  set({ selected: new Set() });
+  toast(`Removed ${count(ids.length, 'item')}`, { action: { label: 'Undo', run: () => void saveAlbums(before) } });
+}
+export async function deleteAlbum(id: string) {
+  const before = get().overlay.albums, gone = before.find((a) => a.id === id);
+  await saveAlbums(before.filter((a) => a.id !== id));
+  set({ route: { v: 'albums' } });
+  toast(`Deleted ${gone?.title}`, { action: { label: 'Undo', run: () => void saveAlbums(before) } });
+}
+export async function renamePerson(uuid: string, name: string) { set({ overlay: await api.renamePerson(uuid, name) }); }
+
