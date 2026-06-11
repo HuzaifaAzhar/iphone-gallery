@@ -162,3 +162,21 @@ export async function deleteAlbum(id: string) {
 }
 export async function renamePerson(uuid: string, name: string) { set({ overlay: await api.renamePerson(uuid, name) }); }
 
+// ---- actions
+
+let toastId = 0;
+export function toast(text: string, o: Omit<Toast, 'id' | 'text'> = {}) {
+  const id = ++toastId;
+  set((s) => ({ toasts: [...s.toasts.slice(-2), { id, text, ...o }] }));
+  setTimeout(() => dismiss(id), o.action || o.bad ? 8000 : 3500);
+}
+export const dismiss = (id: number) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+export async function attempt(fn: () => Promise<unknown>) { try { await fn(); } catch (e) { toast(message(e), { bad: true }); } }
+export const copy = (id: number) => attempt(async () => toast((await api.copy(id)) ? 'Photo copied' : 'Videos can’t be copied as an image. Drag the video out or export it.'));
+export const select = (ids: Iterable<number>) => set({ selected: new Set(ids) });
+export const openViewer = (ids: number[], at: number) => set({ viewer: { ids, at }, menu: null });
+export function play(ids: number[], title = '', at = 0) {
+  const { byId } = get();
+  const start = ids[at], list = ids.filter((id) => !byId.get(id)!.missing);
+  if (list.length) set({ slideshow: { ids: list, at: Math.max(0, list.indexOf(start)), title }, menu: null });
+}
