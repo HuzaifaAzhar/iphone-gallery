@@ -34,3 +34,30 @@ export function Memories() {
   );
 }
 
+export function Face({ p, size }: { p: Person; size: number }) {
+  const [bad, setBad] = useState(false);
+  return <span className="face" style={{ width: size, height: size }}>{bad ? (p.pet ? <PawPrint /> : <User />) : <img src={`/_m/face/${p.id}`} alt="" onError={() => setBad(true)} />}</span>;
+}
+
+export function People() {
+  const { people } = useStore((s) => s.manifest!), overlay = useStore((s) => s.overlay);
+  const [all, setAll] = useState(false);
+  const known = people.filter((p) => p.confirmed || personName(overlay, p)), others = people.filter((p) => !known.includes(p));
+  const card = (p: Person) => (
+    <button key={p.id} type="button" className="person" onClick={() => go({ v: 'person', id: p.id })}>
+      <Face p={p} size={128} /><b>{personName(overlay, p) ?? <i>Add a name</i>}</b><small>{num(p.assets.length)}</small>
+    </button>
+  );
+  return (
+    <>
+      <Header title="People and pets" note="Found by your iPhone. Names you add stay in this app." />
+      <div className="scroller pad">
+        {!people.length && <p className="empty">This backup has no people recorded.</p>}
+        <div className="people">{known.map(card)}</div>
+        {others.length > 0 && !all && <button type="button" className="btn" onClick={() => setAll(true)}>Show {count(others.length, 'more face')}</button>}
+        {all && <><h2 className="sub">Other faces</h2><div className="people">{others.map(card)}</div></>}
+      </div>
+    </>
+  );
+}
+
