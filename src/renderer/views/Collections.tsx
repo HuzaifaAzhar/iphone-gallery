@@ -61,3 +61,26 @@ export function People() {
   );
 }
 
+export function Albums() {
+  const { manifest, overlay, byId } = useStore();
+  const m = manifest!;
+  const card = (to: Route, title: string) => {
+    const { assets } = resolve(to, m, overlay, byId, null), c = cover(assets, overlay);
+    return (
+      <button key={JSON.stringify(to)} type="button" className="album" onClick={() => go(to)}>
+        <span className="square">{c && <Thumb a={c} px={220} />}</span><b>{title}</b><small>{num(assets.length)}</small>
+      </button>
+    );
+  };
+  return (
+    <>
+      <Header title="Albums"><button type="button" className="btn" onClick={() => useStore.setState({ dialog: { d: 'album', ids: [] } })}>New album</button></Header>
+      <div className="scroller pad">
+        {overlay.albums.length > 0 && <><h2 className="sub">Made in this app</h2><div className="albums">{overlay.albums.map((a) => card({ v: 'mine', id: a.id }, a.title))}</div></>}
+        <h2 className="sub">From your iPhone</h2><div className="albums">{m.albums.map((a) => card({ v: 'album', id: a.id }, a.title))}</div>
+        <h2 className="sub">Saved from apps</h2><div className="albums">{derive(m, overlay).apps.map((a) => card({ v: 'app', id: a.name }, a.name))}</div>
+      </div>
+    </>
+  );
+}
+
