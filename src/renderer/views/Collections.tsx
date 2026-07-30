@@ -84,3 +84,22 @@ export function Albums() {
   );
 }
 
+export function Hidden() {
+  const hidden = useStore((s) => s.hidden), locked = useStore((s) => s.hasPasscode), n = useStore((s) => s.manifest!.hiddenCount);
+  const [code, setCode] = useState(''), [wrong, setWrong] = useState(false);
+  const route = useMemo(() => ({ v: 'hidden' }) as const, []);
+  if (hidden) return <CollectionView route={route} />;
+  return (
+    <>
+      <Header title="Hidden" />
+      <form className="gate" onSubmit={async (e) => { e.preventDefault(); if (!(await unlock(locked ? code : null))) { setWrong(true); setCode(''); } }}>
+        {locked ? <LockKeyhole size={34} strokeWidth={1.4} /> : <EyeOff size={34} strokeWidth={1.4} />}
+        <p>{count(n, 'item was', 'items were')} hidden on the phone. They stay out of the library, search, people and memories.</p>
+        {locked && <input type="password" autoFocus value={code} aria-label="Passcode" placeholder="Passcode" onChange={(e) => { setCode(e.target.value); setWrong(false); }} />}
+        {wrong && <p className="bad" role="alert">That passcode is not right.</p>}
+        <button type="submit" className="btn primary" disabled={!n || (locked && !code)}>Show hidden items</button>
+      </form>
+    </>
+  );
+}
+
