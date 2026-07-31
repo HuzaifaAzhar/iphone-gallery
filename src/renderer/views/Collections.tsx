@@ -103,3 +103,26 @@ export function Hidden() {
   );
 }
 
+export function Duplicates() {
+  const [groups, setGroups] = useState<number[][] | null>(null), [error, setError] = useState('');
+  const byId = useStore((s) => s.byId), p = useStore((s) => s.progress.load);
+  useEffect(() => { let on = true; api.duplicates().then((g) => on && setGroups(g), (e) => on && setError(message(e))); return () => { on = false; }; }, []);
+  const extra = groups?.reduce((s, g) => s + g.slice(1).reduce((n, id) => n + (byId.get(id)?.size ?? 0), 0), 0) ?? 0;
+  return (
+    <>
+      <Header title="Duplicates" note={groups?.length ? `${count(groups.length, 'set')} of identical files, ${bytes(extra)} in extra copies` : undefined} />
+      <div className="scroller pad">
+        {error && <p className="empty">{error}</p>}
+        {!groups && !error && <p className="empty">{p?.label === 'Comparing files' ? `Comparing files, ${num(p.done)} of ${num(p.total)}` : 'Comparing files'}</p>}
+        {groups?.length === 0 && <p className="empty">No identical files. Every photo in the library is a different file.</p>}
+        {groups?.map((g) => (
+          <div key={g[0]} className="dup">
+            {g.map((id, i) => { const a = byId.get(id)!; return <button key={id} type="button" className="square" aria-label={a.name} onClick={() => openViewer(g, i)}><Thumb a={a} px={180} /></button>; })}
+            <p>{count(g.length, 'copy', 'copies')}<br /><small>{bytes(byId.get(g[0])!.size)} each</small></p>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
