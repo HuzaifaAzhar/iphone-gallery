@@ -126,3 +126,31 @@ export function Duplicates() {
   );
 }
 
+const IDEAS = ['beach', 'food', 'car', 'receipt', 'sunset', 'cat', 'document', 'mountain', 'graduation', 'selfies'];
+export function SearchView() {
+  const search = useStore((s) => s.search), byId = useStore((s) => s.byId), { tile, squareTiles } = useStore((s) => s.settings), full = useStore((s) => s.manifest!.hasSearchIndex);
+  const [r, setR] = useState<{ ids: number[]; suggestions: any[] } | null>(null), [error, setError] = useState('');
+  const empty = !search.text.trim() && !search.chips.length;
+  useEffect(() => {
+    if (empty) { setR(null); return; }
+    let on = true;
+    const t = setTimeout(() => api.search({ text: search.text, chips: search.chips.map((c) => c.gid) }).then((x) => { if (on) { setR(x); setError(''); } }, (e) => on && setError(message(e))), 90);
+    return () => { on = false; clearTimeout(t); };
+  }, [search, empty]);
+  const assets = useMemo(() => (r?.ids ?? []).map((id) => byId.get(id)).filter((a): a is Asset => !!a), [r, byId]);
+  return (
+    <>
+      <Header title="Search" note={r && !empty ? describe(assets) : undefined}><TileControls /></Header>
+      <div className="search-row"><SearchBox /></div>
+      <div className="chips">
+        {search.chips.map((c) => <button key={c.gid} type="button" className="chip on" title="Remove" onClick={() => useStore.setState({ search: { ...search, chips: search.chips.filter((x) => x !== c) } })}><small>{c.kind}</small>{c.label}</button>)}
+        {!empty && r?.suggestions.map((h) => <button key={h.gid} type="button" className="chip" onClick={() => useStore.setState({ search: { text: '', chips: [...search.chips, h] } })}><small>{h.kind}</small>{h.label} <em>{num(h.count)}</em></button>)}
+        {empty && IDEAS.map((w) => <button key={w} type="button" className="chip" onClick={() => useStore.setState({ search: { text: w, chips: [] } })}>{w}</button>)}
+      </div>
+      {error ? <p className="empty">{error}</p>
+        : empty ? <p className="empty">Search for {full ? 'what is in a photo, words written in it, a person, place, date, app or file name' : 'a place, date, app, album or file name'}. Words combine, so “paris 2024” finds both.</p>
+        : r && !assets.length ? <p className="empty">No matches. Try fewer words or a more general one.</p>
+        : r && <Grid id={`search-${search.text}-${search.chips.map((c) => c.gid)}`} key={`${search.text}-${search.chips.map((c) => c.gid)}`} assets={assets} group="month" square={squareTiles} tile={tile} />}
+    </>
+  );
+}
