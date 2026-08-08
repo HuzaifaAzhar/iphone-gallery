@@ -118,3 +118,44 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .ribbon-tip { position: absolute; right: 62px; white-space: nowrap; background: var(--surface); box-shadow: var(--shadow); border-radius: 8px; padding: 5px 11px; color: var(--muted); pointer-events: none; }
 .ribbon-tip b { color: var(--text); font-weight: 640; margin-right: 5px; }
 
+/* cards with a photo behind the words */
+.on-photo { position: absolute; inset: auto 0 0; padding: 48px 16px 13px; color: #fff; background: linear-gradient(transparent, rgb(0 0 0 / .62)); display: grid; }
+.on-photo b { font-size: 19px; font-weight: 680; letter-spacing: -.01em; line-height: 1.15; }
+.on-photo small { opacity: .88; }
+.years { flex: 1; padding: 4px 20px 60px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); align-content: start; }
+.year { position: relative; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; }
+.year b { font-size: 38px; letter-spacing: -.03em; }
+.months { flex: 1; padding: 0 20px 60px; }
+.months h2 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; padding: 16px 0 10px; }
+.month-cards { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+.month { position: relative; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; }
+.memories { flex: 1; padding: 4px 20px 60px; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); align-content: start; }
+.memory { position: relative; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; }
+.memory .fill { position: absolute; inset: 0; width: 100%; }
+.memory .on-photo { padding-right: 60px; }
+.memory .on-photo b { font-size: 21px; }
+.play { position: absolute; right: 13px; bottom: 13px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgb(255 255 255 / .22); }
+.play:hover { background: rgb(255 255 255 / .38); }
+.people { display: grid; gap: 22px 12px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); margin: 10px 0 24px; }
+.person { display: grid; justify-items: center; text-align: center; }
+.person b { margin-top: 8px; font-weight: 620; }
+.person i { font-style: normal; font-weight: 450; color: var(--muted); }
+.person small, .album small { color: var(--muted); }
+.face { display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--raise); color: var(--muted); }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+.albums { display: grid; gap: 18px 14px; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
+.album { display: grid; }
+.album b { margin-top: 7px; font-weight: 620; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.square { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--raise); display: block; }
+.dup { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.dup .square { width: 170px; }
+.dup p { margin-left: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 7px; padding: 2px 20px 10px; }
+.chip { padding: 5px 12px; border-radius: 20px; background: var(--raise); font-weight: 550; }
+.chip small { color: var(--muted); font-weight: 450; margin-right: 6px; }
+.chip em { font-style: normal; color: var(--muted); font-weight: 450; margin-left: 3px; }
+.chip:hover { filter: brightness(1.06); }
+.chip.on { background: var(--accent); color: var(--on-accent); }
+.chip.on small { color: inherit; opacity: .8; }
+.gate { margin: auto; width: 340px; display: grid; justify-items: center; gap: 14px; text-align: center; color: var(--muted); padding-bottom: 80px; }
+
