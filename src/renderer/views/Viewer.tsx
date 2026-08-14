@@ -90,3 +90,87 @@ export function Viewer() {
   );
 }
 
+function useBox() {
+  const ref = useRef<HTMLDivElement>(null), [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = ref.current!, m = () => setBox({ w: el.clientWidth, h: el.clientHeight });
+    const ro = new ResizeObserver(m);
+    ro.observe(el); m();
+    return () => ro.disconnect();
+  }, []);
+  return [ref, box] as const;
+}
+/** Size that fits the box, allowing for a quarter turn. Small images are not blown up past their real size. */
+function fit(w: number, h: number, box: { w: number; h: number }, turn: number) {
+  const side = turn % 180 !== 0, bw = side ? box.h : box.w, bh = side ? box.w : box.h;
+  const s = Math.min(bw / w, bh / h, Math.max(1, 480 / Math.max(w, h)));
+  return { w: w * s, h: h * s };
+}
+
+function PhotoStage({ a, original, turn, control, onMove, onTap }: { onMove: (d: number) => void; onTap: () => void; a: Asset; original: boolean; turn: number; control: React.RefObject<{ by: (f: number) => void; reset: () => void } | null> }) {
+  const [ref, box] = useBox();
+  const [dim, setDim] = useState({ w: a.w || 4, h: a.h || 3 }), [ready, setReady] = useState(false), [bad, setBad] = useState(false);
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const [live, setLive] = useState(false);
+  const f = fit(dim.w, dim.h, box, turn), max = Math.max(6, (dim.w / f.w) * 2 || 6);
+  const zoomAt = useCallback((factor: number, cx = 0, cy = 0) => setZ((p) => {
+    const s = Math.min(max, Math.max(1, p.s * factor));
+    return s === 1 ? { s: 1, x: 0, y: 0 } : { s, x: cx - ((cx - p.x) * s) / p.s, y: cy - ((cy - p.y) * s) / p.s };
+  }), [max]);
+  useEffect(() => { control.current = { by: (k) => zoomAt(k), reset: () => setZ({ s: 1, x: 0, y: 0 }) }; }, [control, zoomAt]);
+  useEffect(() => {
+    const el = ref.current!;
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0018), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [ref, zoomAt]);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  // Fingers: swipe between photos, swipe down to close, pinch to zoom, tap to hide the controls.
+  const fingers = useRef(new Map<number, { x: number; y: number }>()), from = useRef({ x: 0, y: 0, t: 0, d: 0, many: false }), [slide, setSlide] = useState({ x: 0, y: 0 });
+  const middle = () => { const p = [...fingers.current.values()], r = ref.current!.getBoundingClientRect(); return { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), x: (p[0].x + p[1].x) / 2 - r.left - r.width / 2, y: (p[0].y + p[1].y) / 2 - r.top - r.height / 2 }; };
+  const down = (e: React.PointerEvent) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (fingers.current.size === 1) from.current = { x: e.clientX, y: e.clientY, t: Date.now(), d: 0, many: false };
+    else if (fingers.current.size === 2) { from.current.d = middle().d; from.current.many = true; setSlide({ x: 0, y: 0 }); }
+  };
+  const swipe = (e: React.PointerEvent) => {
+    const last = fingers.current.get(e.pointerId);
+    if (!last) return;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size === 2) { const m = middle(); zoomAt(m.d / from.current.d, m.x, m.y); from.current.d = m.d; }
+    else if (z.s > 1) setZ((p) => ({ ...p, x: p.x + e.clientX - last.x, y: p.y + e.clientY - last.y }));
+    else if (!from.current.many) { const x = e.clientX - from.current.x, y = e.clientY - from.current.y; setSlide(Math.abs(x) > Math.abs(y) ? { x, y: 0 } : { x: 0, y: Math.max(0, y) }); }
+  };
+  const lift = (e: React.PointerEvent) => {
+    if (!fingers.current.delete(e.pointerId) || fingers.current.size) return;
+    const x = e.clientX - from.current.x, y = e.clientY - from.current.y;
+    setSlide({ x: 0, y: 0 });
+    if (from.current.many || e.type === 'pointercancel') return;
+    if (Math.hypot(x, y) < 8) { if (Date.now() - from.current.t < 300) onTap(); }
+    else if (z.s > 1) return;
+    else if (Math.abs(x) > 50 && Math.abs(x) > Math.abs(y)) onMove(x < 0 ? 1 : -1);
+    else if (y > 90) close();
+  };
+  return (
+    <div ref={ref} className={`stage${z.s > 1 ? ' zoomed' : ''}`}
+      onDoubleClick={(e) => { const r = ref.current!.getBoundingClientRect(); if (z.s > 1) setZ({ s: 1, x: 0, y: 0 }); else zoomAt(Math.max(2, dim.w / f.w / devicePixelRatio), e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); }}
+      onPointerDown={(e) => { if (e.pointerType === 'touch') down(e); else if (z.s > 1 && e.button === 0 && !(e.target as HTMLElement).closest('button')) { drag.current = { x: e.clientX - z.x, y: e.clientY - z.y }; e.currentTarget.setPointerCapture(e.pointerId); } }}
+      onPointerMove={(e) => { if (e.pointerType === 'touch') swipe(e); else if (drag.current) setZ((p) => ({ ...p, x: e.clientX - drag.current!.x, y: e.clientY - drag.current!.y })); }}
+      onPointerUp={(e) => { if (e.pointerType === 'touch') lift(e); drag.current = null; }} onPointerCancel={lift}
+      onContextMenu={(e) => { if (fingers.current.size) return; e.preventDefault(); useStore.setState({ menu: { x: e.clientX, y: e.clientY, ids: [a.id] } }); }}>
+      {box.w > 0 && (
+        <div className="photo" style={{ width: f.w, height: f.h, transform: `translate(${z.x + slide.x}px, ${z.y + slide.y}px) scale(${z.s}) rotate(${turn}deg)` }}>
+          {!ready && !original && <Thumb a={a} px={200} />}
+          <img className={ready ? 'main ready' : 'main'} src={`/_m/view/${a.id}?v=${original ? 'original' : 'current'}`} alt={a.name} draggable={false}
+            onLoad={(e) => { setDim({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); setReady(true); }} onError={() => setBad(true)} />
+          {live && <video className="main live" playsInline src={`/_m/live/${a.id}?v=${original ? 'original' : 'current'}`} autoPlay onEnded={() => setLive(false)} onError={() => setLive(false)} />}
+        </div>
+      )}
+      {bad && <div className="stage-note"><p>This photo couldn’t be read.</p><button type="button" className="btn" onClick={() => void attempt(() => api.openWith(a.id))}>{api.web ? 'Download it' : 'Open in another app'}</button></div>}
+      {a.live && <button type="button" className="live-btn" aria-pressed={live} onClick={() => setLive(!live)}><span className="badge live"><i /></span>{live ? 'Stop' : 'Play Live Photo'}</button>}
+    </div>
+  );
+}
+
