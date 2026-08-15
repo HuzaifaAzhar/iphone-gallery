@@ -174,3 +174,45 @@ function PhotoStage({ a, original, turn, control, onMove, onTap }: { onMove: (d:
   );
 }
 
+function VideoStage({ a, original, turn }: { a: Asset; original: boolean; turn: number }) {
+  const [ref, box] = useBox();
+  const [dim, setDim] = useState({ w: a.w || 16, h: a.h || 9 }), [bad, setBad] = useState(false), [rate, setRate] = useState(1), [loop, setLoop] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const [copyState, setCopy] = useState<'none' | 'working' | 'ready'>('none');
+  // A browser without HEVC gets an H.264 copy made by the server; the desktop app plays the original.
+  const failed = () => {
+    if (!api.web || copyState === 'ready') return setBad(true);
+    setCopy('working');
+  };
+  useEffect(() => {
+    if (copyState !== 'working') return;
+    let on = true, t = 0;
+    const ask = async () => {
+      const r = await api.convert(a.id, original).catch(() => 'failed' as const);
+      if (!on) return;
+      if (r === 'working') t = window.setTimeout(ask, 1500); else if (r === 'ready') setCopy('ready'); else { setCopy('none'); setBad(true); }
+    };
+    void ask();
+    return () => { on = false; clearTimeout(t); };
+  }, [copyState, a.id, original]);
+  const f = fit(dim.w, dim.h, box, turn);
+  const flat = turn % 360 === 0;
+  useEffect(() => { if (video.current) video.current.playbackRate = rate; }, [rate]);
+  return (
+    <div ref={ref} className="stage">
+      {copyState === 'working' && <div className="stage-note" role="status"><p>This device can’t play the original, so a copy is being made. It’s kept for next time.</p></div>}
+      {box.w > 0 && !bad && copyState !== 'working' && (
+        <div className="photo" style={flat ? { width: '100%', height: '100%' } : { width: f.w, height: f.h, transform: `rotate(${turn}deg)` }}>
+          <video ref={video} playsInline className="main ready" src={`/_m/${copyState === 'ready' ? 'h264' : 'video'}/${a.id}?v=${original ? 'original' : 'current'}`} controls controlsList="nodownload noremoteplayback" autoPlay loop={loop}
+            onLoadedMetadata={(e) => setDim({ w: e.currentTarget.videoWidth || dim.w, h: e.currentTarget.videoHeight || dim.h })} onError={failed} />
+        </div>
+      )}
+      {bad && <div className="stage-note"><p>This video uses a format the app can’t play.</p><button type="button" className="btn" onClick={() => void attempt(() => api.openWith(a.id))}>{api.web ? 'Download it' : 'Open in another app'}</button></div>}
+      {!bad && <div className="video-tools">
+        {[0.25, 0.5, 1, 1.5, 2].map((r) => <button key={r} type="button" aria-pressed={r === rate} aria-label={`Speed ${r}`} onClick={() => setRate(r)}>{r}×</button>)}
+        <button type="button" aria-pressed={loop} onClick={() => setLoop(!loop)}>Loop</button>
+      </div>}
+    </div>
+  );
+}
+
