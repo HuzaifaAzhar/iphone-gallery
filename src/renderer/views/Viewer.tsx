@@ -216,3 +216,13 @@ function VideoStage({ a, original, turn }: { a: Asset; original: boolean; turn: 
   );
 }
 
+function Strip({ ids, at }: { ids: number[]; at: number }) {
+  const byId = useStore((s) => s.byId), W = 46;
+  const from = Math.max(0, at - 24), list = ids.slice(from, at + 25);
+  return (
+    <div className="strip"><div style={{ transform: `translateX(${-(at - from) * W - W / 2}px)` }}>
+      {list.map((id, k) => <button key={id} type="button" tabIndex={-1} aria-label={`Item ${from + k + 1}`} aria-current={from + k === at} onClick={() => useStore.setState({ viewer: { ids, at: from + k } })}><Thumb a={byId.get(id)!} px={44} /></button>)}
+    </div></div>
+  );
+}
+
