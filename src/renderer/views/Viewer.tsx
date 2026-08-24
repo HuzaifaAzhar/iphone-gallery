@@ -226,3 +226,50 @@ function Strip({ ids, at }: { ids: number[]; at: number }) {
   );
 }
 
+function InfoPanel({ a, onClose }: { a: Asset; onClose: () => void }) {
+  const [d, setD] = useState<Details | null>(null), [error, setError] = useState('');
+  const { manifest, overlay } = useStore();
+  useEffect(() => { let on = true; setError(''); api.details(a.id).then((x) => on && setD(x), (e) => on && setError(message(e))); return () => { on = false; }; }, [a.id]);
+  const m = manifest!;
+  const leave = (r: Parameters<typeof go>[0]) => { close(); go(r); };
+  const exposure = d && [d.iso && `ISO ${d.iso}`, d.focal35 && `${Math.round(d.focal35)} mm`, d.aperture && `ƒ/${d.aperture.toFixed(1)}`,
+    d.shutter && (d.shutter >= 1 ? `${d.shutter.toFixed(1)} s` : `1/${Math.round(1 / d.shutter)} s`), d.flash && 'Flash'].filter(Boolean);
+  const text = d?.text.filter((t) => t.length > 1).join(' ');
+  return (
+    <aside className="info scroller" aria-label="Details">
+      <button type="button" className="icon info-close" aria-label="Close details" onClick={onClose}><X size={18} /></button>
+      <h2>{a.name}</h2>
+      <p>{longDate(a.t)}, {time(a.t)}</p>
+      {error && <p className="bad">{error}</p>}
+      {d?.caption && <p className="caption">{d.caption}</p>}
+      {d && <dl>
+        <div><dt>Size</dt><dd>{a.w} × {a.h}{!a.video && `, ${((a.w * a.h) / 1e6).toFixed(1)} MP`}<br />{bytes(d.size)}</dd></div>
+        {d.camera && <div><dt>Camera</dt><dd>{d.camera}{d.lens && d.lens !== d.camera && <><br /><small>{d.lens.replace(`${d.camera} `, '')}</small></>}</dd></div>}
+        {!!exposure?.length && <div><dt>Exposure</dt><dd>{exposure.join(', ')}</dd></div>}
+        {a.video && <div><dt>Video</dt><dd>{[d.codec === 'hvc1' ? 'HEVC' : d.codec === 'avc1' ? 'H.264' : d.codec, d.fps && `${Math.round(d.fps)} fps`].filter(Boolean).join(', ') || 'Unknown format'}</dd></div>}
+        {a.app && <div><dt>Saved from</dt><dd><button type="button" className="link" onClick={() => leave({ v: 'app', id: a.app! })}>{a.app}</button></dd></div>}
+        {(d.address || a.lat != null) && <div><dt>Place</dt><dd>{d.address ?? `${a.lat!.toFixed(5)}, ${a.lon!.toFixed(5)}`}</dd></div>}
+      </dl>}
+      {a.lat != null && <MiniMap key={a.id} a={a} />}
+      {!!d?.people.length && <><h3>People</h3><div className="mini-people">{m.people.filter((p) => d.people.includes(p.id)).map((p) => <button key={p.id} type="button" title={personName(overlay, p) ?? 'Unnamed person'} aria-label={personName(overlay, p) ?? 'Unnamed person'} onClick={() => leave({ v: 'person', id: p.id })}><Face p={p} size={48} /></button>)}</div></>}
+      {!!d?.albums.length && <><h3>Albums</h3><div className="tags">{m.albums.filter((x) => d.albums.includes(x.id)).map((x) => <button key={x.id} type="button" className="chip" onClick={() => leave({ v: 'album', id: x.id })}>{x.title}</button>)}</div></>}
+      {!!d?.scenes.length && <><h3>In this photo</h3><div className="tags">{d.scenes.slice(0, 16).map((x) => <button key={x} type="button" className="chip" onClick={() => { useStore.setState({ search: { text: x, chips: [] } }); leave({ v: 'search' }); }}>{x}</button>)}</div></>}
+      {text && <><h3>Words found</h3><p className="words">{text}</p></>}
+      <div className="info-actions">
+        {!a.video && <button type="button" className="btn" onClick={() => void copy(a.id)}><Copy size={15} />Copy photo</button>}
+        {!api.web && <button type="button" className="btn" onClick={() => void attempt(() => api.reveal(a.id))}><FolderOpen size={15} />Show in folder</button>}
+        {!api.web && <button type="button" className="btn" onClick={() => void attempt(() => api.openWith(a.id))}><ExternalLink size={15} />Open in another app</button>}
+      </div>
+    </aside>
+  );
+}
+
+function MiniMap({ a }: { a: Asset }) {
+  const el = useRef<HTMLDivElement>(null), online = useStore((s) => s.settings.onlineMaps);
+  useEffect(() => {
+    const map = baseMap(el.current!, online, { dragging: false, scrollWheelZoom: false, doubleClickZoom: false, keyboard: false, boxZoom: false });
+    map.setView([a.lat!, a.lon!], online ? 14 : 5);
+    return () => { map.remove(); };
+  }, [a, online]);
+  return <div className="mini-map"><div ref={el} /><i /></div>;
+}
