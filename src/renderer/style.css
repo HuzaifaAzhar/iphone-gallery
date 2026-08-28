@@ -177,3 +177,51 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .leaflet-container .leaflet-control-attribution { background: var(--surface); color: var(--muted); }
 .leaflet-container .leaflet-control-attribution a { color: var(--accent); }
 
+/* viewer: always dark, so nothing competes with the photo */
+.viewer, .slideshow { position: fixed; inset: 0; z-index: 50; background: #121212; color: #eceaee; --text: #eceaee; --muted: #aaa6af; --raise: #302e33; --line: #3b383f; --surface: #29272b; --bg: #1c1b1d; --accent: #bda6dc; --on-accent: #241a33; --tint: #433857; --land: #38353b; --coast: #56515c; --sea: #222124; }
+.viewer { display: flex; outline: 0; }
+.viewer-main { flex: 1; min-width: 0; display: grid; grid-template-rows: 56px minmax(0, 1fr) auto; position: relative; }
+.viewer-bar { display: flex; align-items: center; gap: 8px; padding: 0 150px 0 12px; -webkit-app-region: drag; }
+.viewer:has(.info) .viewer-bar { padding-right: 12px; }
+.viewer-bar button { -webkit-app-region: no-drag; }
+.titles b { font-weight: 620; }
+.stage { position: relative; overflow: hidden; display: grid; place-items: center; min-height: 0; }
+.stage.zoomed { cursor: grab; }
+.photo { position: relative; flex: none; }
+.photo .main { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
+.photo .main.ready, .photo .main.live { opacity: 1; }
+.photo video:focus { outline: 0; }
+.stage-note, .stage.note { color: var(--muted); }
+.stage-note { position: absolute; display: grid; gap: 12px; justify-items: center; }
+.live-btn { position: absolute; left: 14px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 20px; background: rgb(40 38 42 / .85); font-weight: 550; }
+.live-btn .badge { position: static; }
+.video-tools { position: absolute; right: 14px; top: 6px; display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: rgb(40 38 42 / .85); }
+.video-tools button { padding: 3px 9px; border-radius: 7px; color: var(--muted); font-weight: 550; }
+.video-tools button[aria-pressed=true] { background: #4a4650; color: #fff; }
+.arrow { position: absolute; top: 50%; margin-top: -24px; width: 44px; height: 48px; display: grid; place-items: center; border-radius: 10px; background: rgb(40 38 42 / .7); opacity: 0; }
+.arrow.left { left: 12px; } .arrow.right { right: 12px; }
+.viewer-main:hover .arrow, .arrow:focus-visible { opacity: 1; }
+.strip { height: 64px; overflow: hidden; position: relative; }
+.strip > div { position: absolute; left: 50%; top: 10px; display: flex; }
+.strip button { position: relative; width: 42px; height: 42px; margin: 0 2px; border-radius: 4px; overflow: hidden; opacity: .5; flex: none; }
+.strip button[aria-current=true] { opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+.info { width: 320px; flex: none; background: var(--bg); padding: 60px 18px 24px; user-select: text; }
+.info h2 { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+.info > p { color: var(--muted); }
+.info .caption { color: var(--text); margin-top: 10px; }
+.info h3 { font-size: 13px; font-weight: 620; margin: 18px 0 8px; }
+.info dl { margin: 14px 0; display: grid; gap: 10px; }
+.info dl div { display: grid; grid-template-columns: 84px 1fr; }
+.info dt { color: var(--muted); }
+.info dd small { color: var(--muted); }
+.mini-map { position: relative; height: 150px; border-radius: 8px; overflow: hidden; }
+.mini-map > div { position: absolute; inset: 0; }
+.mini-map i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--accent); border: 2.5px solid #fff; z-index: 1; }
+.mini-people { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags .chip { font-size: 13px; padding: 3px 10px; }
+.words { max-height: 140px; overflow: auto; overflow-wrap: anywhere; font-size: 13px; }
+.info-actions { display: grid; gap: 6px; margin-top: 22px; }
+.idle { cursor: none; }
+.idle .viewer-bar, .idle .strip, .idle .arrow, .idle .slide-bar { opacity: 0 !important; }
+
