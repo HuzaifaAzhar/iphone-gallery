@@ -62,3 +62,37 @@ function ExportDialog({ ids }: { ids: number[] }) {
   );
 }
 
+function AlbumDialog({ ids }: { ids: number[] }) {
+  const albums = useStore((s) => s.overlay.albums), [title, setTitle] = useState('');
+  const add = (to: string | { title: string }) => { shut(); select([]); void addToAlbum(ids, to); };
+  return (
+    <Modal title={ids.length ? `Add ${count(ids.length, 'item')} to an album` : 'New album'}>
+      {ids.length > 0 && albums.length > 0 && <div className="album-pick">{albums.map((a) => <button key={a.id} type="button" className="nav" onClick={() => add(a.id)}><span>{a.title}</span><small>{num(a.assets.length)}</small></button>)}</div>}
+      <form onSubmit={(e) => { e.preventDefault(); if (title.trim()) add({ title: title.trim() }); }}>
+        <input type="text" className="field" autoFocus value={title} maxLength={200} placeholder="New album name" aria-label="New album name" onChange={(e) => setTitle(e.target.value)} />
+        <p className="hint">Albums you make are kept in this app. The backup doesn’t change.</p>
+        <footer><button type="button" className="btn" onClick={shut}>Cancel</button><button type="submit" className="btn primary" disabled={!title.trim()}>Create album</button></footer>
+      </form>
+    </Modal>
+  );
+}
+
+function Rename({ d }: { d: Extract<Dialog, { d: 'rename' | 'renameAlbum' }> }) {
+  const { manifest, overlay } = useStore();
+  const person = d.d === 'rename' ? manifest!.people.find((p) => p.id === d.person)! : null;
+  const [name, setName] = useState(person ? personName(overlay, person) ?? '' : overlay.albums.find((a) => a.id === (d as any).id)?.title ?? '');
+  const save = () => {
+    shut();
+    if (person) void attempt(() => renamePerson(person.uuid, name));
+    else if (name.trim()) void saveAlbums(overlay.albums.map((a) => (a.id === (d as any).id ? { ...a, title: name.trim() } : a)));
+  };
+  return (
+    <Modal title={person ? 'Name this person' : 'Rename album'}>
+      <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <input type="text" className="field" autoFocus value={name} maxLength={100} placeholder="Name" aria-label="Name" onChange={(e) => setName(e.target.value)} />
+        <footer><button type="button" className="btn" onClick={shut}>Cancel</button><button type="submit" className="btn primary">Save name</button></footer>
+      </form>
+    </Modal>
+  );
+}
+
