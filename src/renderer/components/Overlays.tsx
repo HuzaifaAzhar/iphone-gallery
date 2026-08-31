@@ -96,3 +96,40 @@ function Rename({ d }: { d: Extract<Dialog, { d: 'rename' | 'renameAlbum' }> }) 
   );
 }
 
+function SettingsDialog() {
+  const { settings, manifest, hasPasscode, progress } = useStore();
+  const [size, setSize] = useState<number | null>(null), [code, setCode] = useState(''), [current, setCurrent] = useState(''), [editing, setEditing] = useState(false), [wrong, setWrong] = useState('');
+  const measure = () => void api.cacheSize().then(setSize);
+  useEffect(measure, [progress.prepare === undefined]);
+  const savePass = async (next: string | null) => {
+    try {
+      if (!(await api.setPasscode(hasPasscode ? current : null, next))) return setWrong('The current passcode is not right.');
+      useStore.setState({ hasPasscode: !!next }); setEditing(false); setCode(''); setCurrent(''); setWrong('');
+      toast(next ? 'Passcode set for Hidden' : 'Passcode removed');
+    } catch (e) { setWrong(message(e)); }
+  };
+  return (
+    <Modal title="Settings">
+      <section><h3>Appearance</h3><Segmented label="Theme" value={settings.theme} options={[['system', 'Match device'], ['light', 'Light'], ['dark', 'Dark']]} onChange={(theme) => void patchSettings({ theme })} /></section>
+      <section><h3>Backup</h3>{!api.web && <p className="path">{manifest?.root}</p>}
+        <div className="row">{!api.web && <button type="button" className="btn" onClick={() => { shut(); void pickLibrary(); }}>Open another backup</button>}<button type="button" className="btn" onClick={() => { shut(); void rescan(); }}>Scan again</button></div>
+        <p className="hint">The app only reads the backup. Favorites, albums and names you add are saved separately.</p></section>
+      <section><h3>Hidden items</h3>
+        {!editing ? <div className="row"><button type="button" className="btn" onClick={() => setEditing(true)}>{hasPasscode ? 'Change or remove passcode' : 'Set a passcode'}</button></div>
+          : <form onSubmit={(e) => { e.preventDefault(); void savePass(code); }}>
+            {hasPasscode && <input type="password" className="field" value={current} placeholder="Current passcode" aria-label="Current passcode" onChange={(e) => setCurrent(e.target.value)} />}
+            <input type="password" className="field" value={code} placeholder="New passcode" aria-label="New passcode" onChange={(e) => setCode(e.target.value)} />
+            {wrong && <p className="bad" role="alert">{wrong}</p>}
+            <div className="row"><button type="submit" className="btn primary" disabled={code.length < 4}>Set passcode</button>{hasPasscode && <button type="button" className="btn" onClick={() => void savePass(null)}>Remove passcode</button>}</div>
+          </form>}
+        <p className="hint">This locks the Hidden view in this app. The files themselves stay unencrypted in the backup folder.</p></section>
+      <section><h3>Thumbnails</h3>
+        <p>{size == null ? 'Checking size' : `${bytes(size)} used`}</p>
+        <div className="row">{progress.prepare ? <button type="button" className="btn" onClick={() => void api.cancel('prepare')}>Stop at {num(progress.prepare.done)} of {num(progress.prepare.total)}</button>
+          : <button type="button" className="btn" onClick={() => void attempt(async () => { const failed = await api.prepare(); useStore.setState((s) => ({ progress: { ...s.progress, prepare: undefined } })); if (failed) toast(`${count(failed, 'thumbnail')} could not be made`, { bad: true }); })}>Prepare all now</button>}
+          <button type="button" className="btn" onClick={() => void attempt(async () => { await api.clearCache(); measure(); })}>Clear</button></div>
+        <p className="hint">Sharp thumbnails are made as you scroll. Preparing them all takes a while but makes every view sharp straight away.</p></section>
+    </Modal>
+  );
+}
+
