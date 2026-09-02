@@ -133,3 +133,9 @@ function SettingsDialog() {
   );
 }
 
+const KEYS: [string, string][] = [['Ctrl F', 'Search'], ['Ctrl A', 'Select everything in view'], ['Shift click', 'Select a range'], ['Space', 'Select the focused item, or play a video'], ['Enter', 'Open'], ['← →', 'Previous and next'], ['F', 'Favorite'], ['I', 'Info'],
+  ['O', 'Switch between original and edited'], ['R', 'Rotate the view'], ['+  −  0', 'Zoom in, out, reset'], ['Ctrl C', 'Copy photo'], ['Ctrl E', 'Export'], ['F11', 'Full screen'], ['Alt ←', 'Back'], ['Ctrl Shift B', 'Blur photos while someone is looking'], ['Esc', 'Close or clear selection'], ['?', 'This list']];
+function Shortcuts() {
+  return <Modal title="Keyboard shortcuts"><dl className="keys">{KEYS.map(([k, t]) => <div key={k}><dt>{k}</dt><dd>{t}</dd></div>)}</dl><footer><button type="button" className="btn primary" autoFocus onClick={shut}>Close</button></footer></Modal>;
+}
+
