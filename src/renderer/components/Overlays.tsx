@@ -139,3 +139,39 @@ function Shortcuts() {
   return <Modal title="Keyboard shortcuts"><dl className="keys">{KEYS.map(([k, t]) => <div key={k}><dt>{k}</dt><dd>{t}</dd></div>)}</dl><footer><button type="button" className="btn primary" autoFocus onClick={shut}>Close</button></footer></Modal>;
 }
 
+export function ContextMenu() {
+  const m = useStore((s) => s.menu), { byId, overlay, route, viewer } = useStore();
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    if (!m) return;
+    const r = ref.current!.getBoundingClientRect();
+    setPos({ x: Math.min(m.x, innerWidth - r.width - 8), y: Math.min(m.y, innerHeight - r.height - 8) });
+    ref.current!.querySelector('button')?.focus();
+    const close = (e: Event) => { if (!(e.target instanceof Node && ref.current?.contains(e.target))) useStore.setState({ menu: null }); };
+    addEventListener('pointerdown', close); addEventListener('wheel', close); addEventListener('blur', close);
+    return () => { removeEventListener('pointerdown', close); removeEventListener('wheel', close); removeEventListener('blur', close); };
+  }, [m]);
+  if (!m) return null;
+  const one = m.ids.length === 1 ? byId.get(m.ids[0])! : null, fav = m.ids.every((id) => isFav(overlay, byId.get(id)!));
+  const item = (label: string, fn: () => void) => <button type="button" role="menuitem" onClick={() => { useStore.setState({ menu: null }); fn(); }}>{label}</button>;
+  return (
+    <div ref={ref} className="menu" role="menu" style={{ left: pos.x || m.x, top: pos.y || m.y }} onKeyDown={(e) => {
+      e.stopPropagation();
+      const all = [...ref.current!.querySelectorAll('button')], i = all.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === 'Escape') useStore.setState({ menu: null });
+      if (e.key === 'ArrowDown') all[(i + 1) % all.length].focus();
+      if (e.key === 'ArrowUp') all[(i - 1 + all.length) % all.length].focus();
+    }}>
+      {item(fav ? 'Remove from favorites' : 'Add to favorites', () => void favorite(m.ids, !fav))}
+      {item('Add to album', () => useStore.setState({ dialog: { d: 'album', ids: m.ids } }))}
+      {route.v === 'mine' && !viewer && item('Remove from this album', () => void removeFromAlbum(route.id, m.ids))}
+      <hr />
+      {item('Export', () => useStore.setState({ dialog: { d: 'export', ids: m.ids } }))}
+      {one && !one.video && item('Copy photo', () => void copy(one.id))}
+      {m.ids.length > 1 && item('Play slideshow', () => play(m.ids))}
+      {one && !api.web && <><hr />{item('Show in folder', () => void attempt(() => api.reveal(one.id)))}{item('Open in another app', () => void attempt(() => api.openWith(one.id)))}</>}
+    </div>
+  );
+}
+
