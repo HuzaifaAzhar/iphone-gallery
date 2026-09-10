@@ -175,3 +175,30 @@ export function ContextMenu() {
   );
 }
 
+export function SelectionBar() {
+  const { selected, byId, overlay, route } = useStore();
+  if (!selected.size) return null;
+  const ids = [...selected], fav = ids.every((id) => isFav(overlay, byId.get(id)!)), size = ids.reduce((s, id) => s + (byId.get(id)?.size ?? 0), 0);
+  return (
+    <div className="selection" role="toolbar" aria-label="Selected items">
+      <b>{num(ids.length)} selected</b><small>{bytes(size)}</small>
+      <button type="button" className="btn" onClick={() => void favorite(ids, !fav)}>{fav ? 'Unfavorite' : 'Favorite'}</button>
+      <button type="button" className="btn" onClick={() => useStore.setState({ dialog: { d: 'album', ids } })}>Add to album</button>
+      {route.v === 'mine' && <button type="button" className="btn" onClick={() => void removeFromAlbum(route.id, ids)}>Remove from album</button>}
+      <button type="button" className="btn wide-only" onClick={() => play(ids)}>Slideshow</button>
+      <button type="button" className="btn primary" onClick={() => useStore.setState({ dialog: { d: 'export', ids } })}>Export</button>
+      <button type="button" className="btn" onClick={() => select([])}>Done</button>
+    </div>
+  );
+}
+
+export function Toasts() {
+  const { toasts, progress } = useStore();
+  const p = progress.export ?? progress.prepare;
+  return (
+    <div className="toasts" role="status">
+      {p && <div className="toast"><span>{p.label}</span><progress value={p.done} max={p.total} aria-label={p.label} /><button type="button" onClick={() => void api.cancel(p.job as 'export' | 'prepare')}>Stop</button></div>}
+      {toasts.map((t) => <div key={t.id} className={`toast${t.bad ? ' bad' : ''}`}><span>{t.text}</span>{t.action && <button type="button" onClick={() => { t.action!.run(); dismiss(t.id); }}>{t.action.label}</button>}<button type="button" onClick={() => dismiss(t.id)}>Dismiss</button></div>)}
+    </div>
+  );
+}
