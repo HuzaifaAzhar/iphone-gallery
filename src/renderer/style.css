@@ -239,3 +239,40 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .slide-title { position: absolute; left: 7vw; bottom: 14vh; font-size: clamp(34px, 6vw, 76px); font-weight: 720; letter-spacing: -.03em; line-height: 1.05; max-width: 14ch; text-shadow: 0 2px 30px rgb(0 0 0 / .7); }
 .slide-bar { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; border-radius: 14px; background: rgb(40 38 42 / .85); transition: opacity .3s; }
 
+/* floating things */
+.menu { position: fixed; z-index: 80; min-width: 200px; padding: 5px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.menu button { display: block; width: 100%; padding: 6px 11px; border-radius: 6px; }
+.menu button:hover, .menu button:focus { background: var(--tint); outline: 0; }
+.selection { position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 7px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); white-space: nowrap; }
+.selection small { color: var(--muted); margin-right: 8px; }
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 90; display: grid; gap: 8px; justify-items: end; }
+.toast { display: flex; align-items: center; gap: 14px; max-width: 460px; padding: 10px 14px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
+.toast button { color: var(--accent); font-weight: 600; }
+.toast.bad span { color: var(--bad); }
+.toast progress { width: 120px; }
+.modal { border: 0; border-radius: 16px; padding: 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow); width: 440px; max-height: 86vh; }
+.modal::backdrop { background: rgb(0 0 0 / .45); }
+.modal > div { padding: 22px; display: grid; gap: 14px; }
+.modal h2 { font-size: 18px; font-weight: 680; }
+.modal h3 { font-size: 14px; font-weight: 640; }
+.modal section { display: grid; gap: 8px; padding-bottom: 6px; }
+.modal form { display: grid; gap: 10px; }
+.modal footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.modal .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.path { color: var(--muted); user-select: text; overflow-wrap: anywhere; }
+.choices { display: grid; gap: 6px; }
+.choices label { display: flex; gap: 11px; padding: 9px 11px; border-radius: 9px; }
+.choices label:has(:checked) { background: var(--tint); }
+.choices input { accent-color: var(--accent); }
+.choices small { display: block; color: var(--muted); }
+.album-pick { max-height: 220px; overflow: auto; }
+.keys { display: grid; gap: 7px; }
+.keys div { display: grid; grid-template-columns: 120px 1fr; }
+.keys dt { font-weight: 620; }
+.keys dd { color: var(--muted); }
+.splash { height: 100%; display: grid; place-items: center; text-align: center; }
+.splash .drag { position: fixed; inset: 0 0 auto; height: 48px; -webkit-app-region: drag; }
+.splash > div:last-child { display: grid; gap: 14px; justify-items: center; max-width: 46ch; }
+.splash h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+.splash p, .splash small { color: var(--muted); }
+
