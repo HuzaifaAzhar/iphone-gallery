@@ -276,3 +276,13 @@ main { position: relative; display: flex; flex-direction: column; min-width: 0; 
 .splash h1 { font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
 .splash p, .splash small { color: var(--muted); }
 
+/* privacy blur */
+.blur .thumb img, .blur .photo img, .blur video, .blur .slide, .blur .face img, .blur .pin img { filter: blur(16px); }
+
+@media (max-width: 1080px) {
+  .zoom input { display: none; }
+  .shell { grid-template-columns: 196px 1fr; }
+}
+@media (max-width: 860px) { .map-view { grid-template-columns: 1fr; } .place-list { display: none; } .viewer-bar .btn { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::after { animation: none !important; transition: none !important; } }
+
