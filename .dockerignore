@@ -1,0 +1,9 @@
+node_modules
+dist
+release
+test
+resources
+*.md
+docs
+.git
+docker-compose*.yml
