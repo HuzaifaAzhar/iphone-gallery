@@ -23,6 +23,7 @@
     },
     "files": [
       "dist/**",
+      "!dist/test/**",
       "package.json"
     ],
     "asarUnpack": [
@@ -36,6 +37,7 @@
       "icon": "resources/icon.png"
     },
     "nsis": {
+      "artifactName": "iPhone-Gallery-Setup-${version}.${ext}",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     }

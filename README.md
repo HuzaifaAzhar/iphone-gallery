@@ -25,7 +25,9 @@ It was built against an iOS 17 library. It looks up the database layout at run t
 
 ## Windows app
 
-You need [Node.js](https://nodejs.org) 22.18 or later.
+Download the installer from [Releases](https://github.com/HuzaifaAzhar/iphone-gallery/releases/latest). It isn't code-signed, so Windows SmartScreen may ask you to confirm. On first start the app looks for a `Media` folder near itself, then asks.
+
+To build it yourself you need [Node.js](https://nodejs.org) 22.18 or later.
 
 ```bash
 npm install
@@ -33,7 +35,7 @@ npm start         # build and run
 npm run dist      # make an installer in release/
 ```
 
-The app looks for a `Media` folder near itself, then asks. The installer isn't code-signed, so Windows SmartScreen may ask you to confirm.
+Pushing a tag such as `v1.0.1` that matches the version in `package.json` makes GitHub Actions test the code and publish a release.
 
 ## Web version
 
